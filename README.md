@@ -20,6 +20,27 @@ $ jsondiff before.json after.json
 6 difference(s): 2 added, 1 removed, 3 changed.
 ```
 
+It ships two ways: a scriptable **CLI** (below) and **JSONDiff Studio**, a web app built on the same
+comparison engine.
+
+## JSONDiff Studio (web app)
+
+A self-contained ASP.NET Core app that puts the comparer behind a UI: paste two JSON documents and
+see every difference laid out — summary tiles and a proportion bar, then the changes grouped into
+**added**, **removed** and **changed**, each located by path with old → new values. Toggle
+*ignore array order*, swap the two sides, or load a worked example.
+
+![JSONDiff Studio](docs/studio.png)
+
+```bash
+dotnet run --project src/JsonDiff.Web
+# then open http://localhost:5000
+```
+
+Every view has a JSON twin: `POST /api/diff` with `{ "left": "...", "right": "...", "ignoreArrayOrder": false }`
+returns `{ identical, stats, changes }`, so the same engine is scriptable over HTTP. There is a
+`/healthz` probe, and a [`Dockerfile`](Dockerfile) builds and serves the studio on port 8080.
+
 ## Why
 
 Text `diff` on JSON is noisy: it flags indentation, trailing commas and reordered keys as
@@ -92,12 +113,15 @@ src/JsonDiff.Core     the comparison library (no CLI concerns)
 ├── JsonComparer.cs    the recursive structural comparison
 └── DiffReport.cs      text and JSON rendering
 src/JsonDiff          the CLI: argument parsing, file I/O, exit codes
-tests/JsonDiff.Tests  xUnit tests for the comparer, the reports and the CLI
+src/JsonDiff.Web      JSONDiff Studio: an ASP.NET Core app + /api/diff over the same engine
+tests/JsonDiff.Tests      xUnit tests for the comparer, the reports and the CLI
+tests/JsonDiff.Web.Tests  WebApplicationFactory integration tests for the studio and the API
 ```
 
-The comparison logic lives in a library with no knowledge of the command line, and the CLI is a thin
-shell over it. That split is what lets the comparer be unit-tested exhaustively and the CLI be driven
-in-process in tests (argument parsing, exit codes and error handling included).
+The comparison logic lives in a library with no knowledge of the command line or the web, and both
+the CLI and the web app are thin shells over it. That split is what lets the comparer be unit-tested
+exhaustively, the CLI be driven in-process (argument parsing, exit codes and error handling included),
+and the web API be integration-tested against a real request pipeline.
 
 ## Testing
 
@@ -105,9 +129,11 @@ in-process in tests (argument parsing, exit codes and error handling included).
 dotnet test
 ```
 
-Twenty-seven tests: the comparer against scalars, nested objects, arrays by index and as multisets,
-numeric equality, type changes and pointer escaping; the reports in both formats; and the CLI end to
-end for every exit code and error path. CI runs them on Linux and Windows and packs the tool.
+Thirty-seven tests: the comparer against scalars, nested objects, arrays by index and as multisets,
+numeric equality, type changes and pointer escaping; the reports in both formats; the CLI end to end
+for every exit code and error path; and the web app — the studio page, the `/api/diff` endpoint
+(added/removed/changed counts, identical documents, ignore-array-order, invalid-JSON and empty-input
+errors) via `WebApplicationFactory`. CI runs them on Linux and Windows and packs the tool.
 
 ## Ideas for later
 
